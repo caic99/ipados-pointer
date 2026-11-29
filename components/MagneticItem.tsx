@@ -61,6 +61,7 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
         isHovered: true,
         type: shouldSnap ? 'button' : 'default',
         rect: getLayoutRect(),
+        getRect: getLayoutRect,
         borderRadius,
         variant,
         magneticStrength: currentConfig.parallaxStrength,

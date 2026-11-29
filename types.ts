@@ -20,6 +20,7 @@ export interface HoverState {
   magneticStrength?: number;
   isPressed?: boolean;
   element?: HTMLElement | null; // hovered element (used for text caret snapping)
+  getRect?: () => Rect; // re-measures the hovered element (scroll / resize while hovering)
 }
 
 export interface PointerContextType {

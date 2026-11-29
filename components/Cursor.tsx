@@ -29,7 +29,7 @@ const TEXT_SPRING_OPTIONS = {
 
 export const Cursor: React.FC = () => {
   const { hoverState } = usePointer();
-  const { isHovered, type, rect, borderRadius, variant, magneticStrength, isPressed, element } = hoverState;
+  const { isHovered, type, rect, borderRadius, variant, magneticStrength, isPressed, element, getRect } = hoverState;
 
   // Hidden until the pointer is first seen, and while it is outside the window.
   const [visible, setVisible] = useState(false);
@@ -121,8 +121,13 @@ export const Cursor: React.FC = () => {
       animate(cursorY, y, { type: 'spring', ...springOptions });
     };
 
+    // The hovered element's rect, re-measured when the page scrolls or
+    // resizes under a still pointer (no mousemove fires then).
+    let liveRect = rect;
+
     // Extract update logic so we can call it both on mouse move AND when state changes (like click)
     const updateCursor = (clientX: number, clientY: number) => {
+      const rect = liveRect;
       if (isHovered && type === 'button') {
         // MAGNETIC SNAP (BUTTONS - LIFT & HIGHLIGHT)
         const centerX = rect.left + rect.width / 2;
@@ -181,12 +186,24 @@ export const Cursor: React.FC = () => {
       updateCursor(clientX, clientY);
     };
 
+    const handleLayoutChange = () => {
+      if (!isHovered) return;
+      if (getRect) liveRect = getRect();
+      updateCursor(rawMouseX.get(), rawMouseY.get());
+    };
+
     // Trigger immediate update in case state changed without mouse movement (e.g. click)
     updateCursor(rawMouseX.get(), rawMouseY.get());
 
     window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, [isHovered, type, rect, cursorX, cursorY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element]);
+    window.addEventListener('scroll', handleLayoutChange, true); // capture: catches scrolling containers too
+    window.addEventListener('resize', handleLayoutChange);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('scroll', handleLayoutChange, true);
+      window.removeEventListener('resize', handleLayoutChange);
+    };
+  }, [isHovered, type, rect, getRect, cursorX, cursorY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element]);
 
   // Adjust positioning to be centered on the coordinate
   const translateX = useTransform([posX, width], ([x, w]: any[]) => x - w / 2);

@@ -30,6 +30,10 @@ export const CursorRegion: React.FC<CursorRegionProps> = ({
         },
         borderRadius: 0,
         element: ref.current,
+        getRect: () => {
+          const r = ref.current!.getBoundingClientRect();
+          return { width: r.width, height: r.height, top: r.top, left: r.left };
+        },
       });
     }
   };
