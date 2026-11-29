@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useRef, useState, ReactNode } from 'react';
 import { HoverState, PointerContextType } from '../types';
 
 const defaultState: HoverState = {
@@ -13,9 +13,10 @@ const PointerContext = createContext<PointerContextType | undefined>(undefined);
 
 export const PointerProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [hoverState, setHoverState] = useState<HoverState>(defaultState);
+  const cursorRef = useRef<HTMLDivElement | null>(null);
 
   return (
-    <PointerContext.Provider value={{ hoverState, setHoverState }}>
+    <PointerContext.Provider value={{ hoverState, setHoverState, cursorRef }}>
       {children}
     </PointerContext.Provider>
   );

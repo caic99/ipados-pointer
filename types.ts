@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction } from 'react';
+import { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 export type CursorType = 'default' | 'button' | 'text' | 'crosshair';
 
@@ -26,4 +26,6 @@ export interface HoverState {
 export interface PointerContextType {
   hoverState: HoverState;
   setHoverState: Dispatch<SetStateAction<HoverState>>;
+  // The on-screen cursor element, so hover targets can morph out of it.
+  cursorRef: MutableRefObject<HTMLDivElement | null>;
 }

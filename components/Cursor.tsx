@@ -22,7 +22,7 @@ const TEXT_SPRING_OPTIONS = {
 };
 
 export const Cursor: React.FC = () => {
-  const { hoverState } = usePointer();
+  const { hoverState, cursorRef } = usePointer();
   const { isHovered, type, rect, borderRadius, variant, magneticStrength, isPressed, element, getRect } = hoverState;
 
   // Hidden until the pointer is first seen, and while it is outside the window.
@@ -247,14 +247,24 @@ export const Cursor: React.FC = () => {
   const translateY = useTransform([posY, height], ([y, h]: any[]) => y - h / 2);
 
   // Free-mode pointer (dot / crosshair) uses `difference` blending, so it is
-  // light over dark content and dark over light content, like iPadOS.
+  // light over dark content and dark over light content, like iPadOS. Only
+  // once it is dot-sized: while morphing back out of a button it keeps the
+  // button highlight's plain look.
   const adaptive = type === 'default' || type === 'crosshair';
+  const blend = useTransform(width, (w) => (w <= 20 ? 'difference' : 'normal'));
+
+  // The cursor and a button's highlight are one object: hand-offs between
+  // them are instant (same frame, same shape). Only showing/hiding the
+  // pointer itself (window enter/leave) fades.
+  const lastVisible = useRef(visible);
+  const visibilityChanged = lastVisible.current !== visible;
+  useEffect(() => { lastVisible.current = visible; }, [visible]);
 
   // Determine base background color for smooth transitions
   const getBaseColor = () => {
     switch (type) {
       case 'button':
-        return "rgba(255, 255, 255, 0)";   // the button draws its own highlight/lift
+        return "rgba(255, 255, 255, 0.1)"; // = the button's highlight, so leaving starts from it
       case 'text':
         return "rgba(96, 165, 250, 1)";    // Text blue
       case 'crosshair':
@@ -272,23 +282,25 @@ export const Cursor: React.FC = () => {
 
   return (
     <motion.div
+      ref={cursorRef}
       className="fixed pointer-events-none z-50 flex items-center justify-center overflow-hidden"
       style={{
         x: translateX,
         y: translateY,
         width,
         height,
-        mixBlendMode: adaptive ? 'difference' : 'normal',
+        mixBlendMode: adaptive ? blend : 'normal',
       }}
       initial={{ opacity: 0, borderRadius: 20 }}
       animate={{
-        // Over a button the cursor hands off to the button's own highlight/lift.
+        // Over a button the cursor becomes the button's own highlight/lift.
         opacity: visible && type !== 'button' ? 1 : 0,
         backgroundColor: getBaseColor(),
         borderRadius: radius,
       }}
       transition={{
         duration: reduceMotion ? 0 : 0.15,
+        opacity: { duration: visibilityChanged && !reduceMotion ? 0.15 : 0 },
         borderRadius: reduceMotion ? { duration: 0 } : { type: "spring", ...POSITION_SPRING_OPTIONS },
         backgroundColor: { duration: reduceMotion ? 0 : 0.2, ease: "easeInOut" },
       }}
