@@ -27,6 +27,8 @@ export const Cursor: React.FC = () => {
 
   // Hidden until the pointer is first seen, and while it is outside the window.
   const [visible, setVisible] = useState(false);
+  // Mouse button held anywhere (shrinks and darkens the dot).
+  const [pressed, setPressed] = useState(false);
 
   // Raw mouse position for gradient tracking
   const rawMouseX = useMotionValue(0);
@@ -92,14 +94,20 @@ export const Cursor: React.FC = () => {
     };
     const show = () => setVisible(true);
     const hide = () => setVisible(false);
+    const onMouseDown = (e: MouseEvent) => { if (e.button === 0) setPressed(true); };
+    const onMouseUp = () => setPressed(false);
 
     window.addEventListener('mouseover', track, true);
     window.addEventListener('mousemove', show, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('mouseup', onMouseUp, true);
     document.documentElement.addEventListener('mouseleave', hide);
     window.addEventListener('blur', hide);
     return () => {
       window.removeEventListener('mouseover', track, true);
       window.removeEventListener('mousemove', show, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('mouseup', onMouseUp, true);
       document.documentElement.removeEventListener('mouseleave', hide);
       window.removeEventListener('blur', hide);
     };
@@ -168,8 +176,9 @@ export const Cursor: React.FC = () => {
         // CROSSHAIR (free mode: follows the pointer directly)
         setSize(32, 32);
       } else {
-        // DEFAULT DOT (free mode: follows the pointer directly)
-        setSize(16, 16);
+        // DEFAULT DOT (free mode: follows the pointer directly); shrinks while pressed
+        const size = pressed ? 12 : 16;
+        setSize(size, size);
       }
     };
 
@@ -198,7 +207,7 @@ export const Cursor: React.FC = () => {
       window.removeEventListener('scroll', handleLayoutChange, true);
       window.removeEventListener('resize', handleLayoutChange);
     };
-  }, [isHovered, type, rect, getRect, cursorX, cursorY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element]);
+  }, [isHovered, type, rect, getRect, cursorX, cursorY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element, pressed]);
 
   // Adjust positioning to be centered on the coordinate
   const translateX = useTransform([posX, width], ([x, w]: any[]) => x - w / 2);
@@ -215,7 +224,7 @@ export const Cursor: React.FC = () => {
         return "rgba(255, 255, 255, 0)";   // Transparent
       case 'default':
       default:
-        return "rgba(255, 255, 255, 0.5)"; // Default dot
+        return pressed ? "rgba(255, 255, 255, 0.35)" : "rgba(255, 255, 255, 0.5)"; // Default dot
     }
   };
 

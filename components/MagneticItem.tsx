@@ -3,6 +3,10 @@ import { motion, useMotionValue, useMotionTemplate } from 'framer-motion';
 import { usePointer } from './PointerContext';
 import { InteractionVariant } from '../types';
 
+// Extra hit area while hovered, so leaving takes slightly more travel than
+// entering (iPadOS-style stickiness; avoids flicker along edges).
+const HOVER_HYSTERESIS = 6;
+
 interface MagneticItemProps {
   children: React.ReactNode;
   className?: string;
@@ -127,14 +131,16 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
     setHoverState(prev => ({ ...prev, isPressed: false }));
   };
 
+  const hitPadding = hitAreaPadding + (isHoveredLocal ? HOVER_HYSTERESIS : 0);
   const fade = { duration: 0.15, ease: 'easeOut' } as const;
 
   return (
     <div 
       className={`relative group shrink-0`} // 'group' on wrapper allows group-hover styles on children to trigger in the padded zone
       style={{ 
-        padding: hitAreaPadding, 
-        margin: -hitAreaPadding, // Negative margin compensates for padding to preserve layout flow
+        padding: hitPadding, 
+        margin: -hitPadding, // Negative margin compensates for padding to preserve layout flow
+        zIndex: isHoveredLocal ? 30 : undefined, // keep the grown hit area above neighbours
       }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
