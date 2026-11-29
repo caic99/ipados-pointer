@@ -246,13 +246,6 @@ export const Cursor: React.FC = () => {
   const translateX = useTransform([posX, width], ([x, w]: any[]) => x - w / 2);
   const translateY = useTransform([posY, height], ([y, h]: any[]) => y - h / 2);
 
-  // Free-mode pointer (dot / crosshair) uses `difference` blending, so it is
-  // light over dark content and dark over light content, like iPadOS. Only
-  // once it is dot-sized: while morphing back out of a button it keeps the
-  // button highlight's plain look.
-  const adaptive = type === 'default' || type === 'crosshair';
-  const blend = useTransform(width, (w) => (w <= 20 ? 'difference' : 'normal'));
-
   // The cursor and a button's highlight are one object: hand-offs between
   // them are instant (same frame, same shape). Only showing/hiding the
   // pointer itself (window enter/leave) fades.
@@ -289,7 +282,6 @@ export const Cursor: React.FC = () => {
         y: translateY,
         width,
         height,
-        mixBlendMode: adaptive ? blend : 'normal',
       }}
       initial={{ opacity: 0, borderRadius: 20 }}
       animate={{

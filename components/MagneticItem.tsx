@@ -15,7 +15,7 @@ const GROW_SPRING = { type: 'spring', stiffness: 300, damping: 30, mass: 0.6 } a
 // Moving straight from one highlighted item to the next: a quick slide.
 const SLIDE_SPRING = { type: 'spring', stiffness: 1000, damping: 42, mass: 0.35 } as const;
 const PLATTER_ALPHA = 0.1;
-const DOT_ALPHA = 0.45; // white at this alpha on the dark UI ~ the grey cursor dot
+const DOT_ALPHA = 0.55; // white at this alpha on the dark UI ~ the solid grey cursor dot
 
 interface MagneticItemProps {
   children: React.ReactNode;
