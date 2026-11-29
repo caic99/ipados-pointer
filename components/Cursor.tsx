@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, animate, useMotionValue, useSpring, useTransform, AnimatePresence, useMotionTemplate } from 'framer-motion';
 import { usePointer } from './PointerContext';
 import { Plus } from 'lucide-react';
@@ -30,6 +30,9 @@ const TEXT_SPRING_OPTIONS = {
 export const Cursor: React.FC = () => {
   const { hoverState } = usePointer();
   const { isHovered, type, rect, borderRadius, variant, magneticStrength, isPressed, element } = hoverState;
+
+  // Hidden until the pointer is first seen, and while it is outside the window.
+  const [visible, setVisible] = useState(false);
 
   // Raw mouse position for gradient tracking
   const rawMouseX = useMotionValue(0);
@@ -91,9 +94,20 @@ export const Cursor: React.FC = () => {
     const track = (e: MouseEvent) => {
       rawMouseX.set(e.clientX);
       rawMouseY.set(e.clientY);
+      setVisible(true);
     };
+    const show = () => setVisible(true);
+    const hide = () => setVisible(false);
     window.addEventListener('mouseover', track, true);
-    return () => window.removeEventListener('mouseover', track, true);
+    window.addEventListener('mousemove', show, true);
+    document.documentElement.addEventListener('mouseleave', hide);
+    window.addEventListener('blur', hide);
+    return () => {
+      window.removeEventListener('mouseover', track, true);
+      window.removeEventListener('mousemove', show, true);
+      document.documentElement.removeEventListener('mouseleave', hide);
+      window.removeEventListener('blur', hide);
+    };
   }, [rawMouseX, rawMouseY]);
 
   useEffect(() => {
@@ -217,7 +231,7 @@ export const Cursor: React.FC = () => {
       }}
       initial={{ opacity: 0 }}
       animate={{
-        opacity: 1,
+        opacity: visible ? 1 : 0,
         backgroundColor: getBaseColor(),
       }}
       transition={{ 
