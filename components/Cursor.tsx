@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, animate, useMotionValue, useSpring, useTransform, AnimatePresence } from 'framer-motion';
+import { motion, animate, useMotionValue, useSpring, useTransform, useReducedMotion, AnimatePresence } from 'framer-motion';
 import { usePointer } from './PointerContext';
 import { Plus } from 'lucide-react';
 import { snapCaret } from './textCaret';
@@ -29,6 +29,11 @@ export const Cursor: React.FC = () => {
   const [visible, setVisible] = useState(false);
   // Mouse button held anywhere (shrinks and darkens the dot).
   const [pressed, setPressed] = useState(false);
+  // Only draw a pointer when the device has a fine pointer (mouse/trackpad).
+  const [hasFinePointer, setHasFinePointer] = useState(
+    () => typeof window === 'undefined' || window.matchMedia('(any-pointer: fine)').matches
+  );
+  const reduceMotion = useReducedMotion();
 
   // Raw mouse position for gradient tracking
   const rawMouseX = useMotionValue(0);
@@ -65,10 +70,15 @@ export const Cursor: React.FC = () => {
     const x = wasFree.current ? rawMouseX.get() + freeOffsetX.get() : cursorX.get();
     const y = wasFree.current ? rawMouseY.get() + freeOffsetY.get() : cursorY.get();
     if (isFree) {
-      freeOffsetX.jump(x - rawMouseX.get());
-      freeOffsetY.jump(y - rawMouseY.get());
-      animate(freeOffsetX, 0, { type: 'spring', ...POSITION_SPRING_OPTIONS });
-      animate(freeOffsetY, 0, { type: 'spring', ...POSITION_SPRING_OPTIONS });
+      if (reduceMotion) {
+        freeOffsetX.jump(0);
+        freeOffsetY.jump(0);
+      } else {
+        freeOffsetX.jump(x - rawMouseX.get());
+        freeOffsetY.jump(y - rawMouseY.get());
+        animate(freeOffsetX, 0, { type: 'spring', ...POSITION_SPRING_OPTIONS });
+        animate(freeOffsetY, 0, { type: 'spring', ...POSITION_SPRING_OPTIONS });
+      }
     } else {
       freeOffsetX.stop();
       freeOffsetY.stop();
@@ -82,34 +92,47 @@ export const Cursor: React.FC = () => {
     wasFree.current = isFree;
     // Runs before the positioning effect below so the snapped spring starts
     // from the current on-screen position.
-  }, [isFree, free, freeOffsetX, freeOffsetY, rawMouseX, rawMouseY, cursorX, cursorY]);
+  }, [isFree, reduceMotion, free, freeOffsetX, freeOffsetY, rawMouseX, rawMouseY, cursorX, cursorY]);
 
   // Track the pointer on mouseover too: it fires before mousemove, and the
   // snap hand-off must start from the pointer's newest position.
   useEffect(() => {
+    // Touch input also fires compatibility mouse events at the tap point;
+    // ignore those so a tap doesn't summon the pointer.
+    let lastTouch = -Infinity;
+    const fromTouch = () => performance.now() - lastTouch < 1000;
     const track = (e: MouseEvent) => {
       rawMouseX.set(e.clientX);
       rawMouseY.set(e.clientY);
-      setVisible(true);
+      if (!fromTouch()) setVisible(true);
     };
-    const show = () => setVisible(true);
+    const show = () => { if (!fromTouch()) setVisible(true); };
     const hide = () => setVisible(false);
-    const onMouseDown = (e: MouseEvent) => { if (e.button === 0) setPressed(true); };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') { lastTouch = performance.now(); setVisible(false); }
+    };
+    const onMouseDown = (e: MouseEvent) => { if (e.button === 0 && !fromTouch()) setPressed(true); };
     const onMouseUp = () => setPressed(false);
+    const media = window.matchMedia('(any-pointer: fine)');
+    const onMedia = () => setHasFinePointer(media.matches);
 
     window.addEventListener('mouseover', track, true);
     window.addEventListener('mousemove', show, true);
+    window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('mousedown', onMouseDown, true);
     window.addEventListener('mouseup', onMouseUp, true);
     document.documentElement.addEventListener('mouseleave', hide);
     window.addEventListener('blur', hide);
+    media.addEventListener('change', onMedia);
     return () => {
       window.removeEventListener('mouseover', track, true);
       window.removeEventListener('mousemove', show, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('mousedown', onMouseDown, true);
       window.removeEventListener('mouseup', onMouseUp, true);
       document.documentElement.removeEventListener('mouseleave', hide);
       window.removeEventListener('blur', hide);
+      media.removeEventListener('change', onMedia);
     };
   }, [rawMouseX, rawMouseY]);
 
@@ -120,12 +143,22 @@ export const Cursor: React.FC = () => {
       const prev = snapTarget.current;
       if (prev && prev.x === x && prev.y === y) return;
       snapTarget.current = { x, y };
+      if (reduceMotion) {
+        cursorX.jump(x);
+        cursorY.jump(y);
+        return;
+      }
       animate(cursorX, x, { type: 'spring', ...springOptions });
       animate(cursorY, y, { type: 'spring', ...springOptions });
     };
     const setSize = (w: number, h: number) => {
-      width.set(w);
-      height.set(h);
+      if (reduceMotion) {
+        width.jump(w);
+        height.jump(h);
+      } else {
+        width.set(w);
+        height.set(h);
+      }
     };
 
     // The hovered element's rect, re-measured when the page scrolls or
@@ -207,7 +240,7 @@ export const Cursor: React.FC = () => {
       window.removeEventListener('scroll', handleLayoutChange, true);
       window.removeEventListener('resize', handleLayoutChange);
     };
-  }, [isHovered, type, rect, getRect, cursorX, cursorY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element, pressed]);
+  }, [isHovered, type, rect, getRect, cursorX, cursorY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element, pressed, reduceMotion]);
 
   // Adjust positioning to be centered on the coordinate
   const translateX = useTransform([posX, width], ([x, w]: any[]) => x - w / 2);
@@ -235,6 +268,8 @@ export const Cursor: React.FC = () => {
   // Corner radius morphs with the shape instead of switching instantly.
   const radius = type === 'text' ? 1.5 : (isHovered && borderRadius ? borderRadius : 20);
 
+  if (!hasFinePointer) return null;
+
   return (
     <motion.div
       className="fixed pointer-events-none z-50 flex items-center justify-center overflow-hidden"
@@ -253,9 +288,9 @@ export const Cursor: React.FC = () => {
         borderRadius: radius,
       }}
       transition={{
-        duration: 0.15,
-        borderRadius: { type: "spring", ...POSITION_SPRING_OPTIONS },
-        backgroundColor: { duration: 0.2, ease: "easeInOut" },
+        duration: reduceMotion ? 0 : 0.15,
+        borderRadius: reduceMotion ? { duration: 0 } : { type: "spring", ...POSITION_SPRING_OPTIONS },
+        backgroundColor: { duration: reduceMotion ? 0 : 0.2, ease: "easeInOut" },
       }}
     >
 

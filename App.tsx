@@ -1,4 +1,5 @@
 import React from 'react';
+import { MotionConfig } from 'framer-motion';
 import { PointerProvider } from './components/PointerContext';
 import { Cursor } from './components/Cursor';
 import { MagneticItem } from './components/MagneticItem';
@@ -257,10 +258,14 @@ const AppContent: React.FC = () => {
 
 function App() {
   return (
-    <PointerProvider>
-      <Cursor />
-      <AppContent />
-    </PointerProvider>
+    // reducedMotion="user": honour the OS "reduce motion" setting for all
+    // motion components (button lift/parallax/scale).
+    <MotionConfig reducedMotion="user">
+      <PointerProvider>
+        <Cursor />
+        <AppContent />
+      </PointerProvider>
+    </MotionConfig>
   );
 }
 
