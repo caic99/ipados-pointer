@@ -4,15 +4,9 @@ import { usePointer } from './PointerContext';
 import { Plus } from 'lucide-react';
 import { snapCaret } from './textCaret';
 
-// Shape morphs (size changes between dot / button / I-beam).
-const SPRING_OPTIONS = {
-  stiffness: 400,
-  damping: 28,
-  mass: 0.5,
-};
-
-// Position when snapped to a button, and the hand-off back to the real
-// pointer after leaving one: quick, near-critically damped, no overshoot.
+// Position when snapped to a button, the hand-off back to the real pointer
+// after leaving one, and shape morphs (size and corner radius), so a morph
+// reads as one motion: quick, near-critically damped, no overshoot.
 const POSITION_SPRING_OPTIONS = {
   stiffness: 700,
   damping: 35,
@@ -57,8 +51,8 @@ export const Cursor: React.FC = () => {
   const posY = useTransform([free, rawMouseY, freeOffsetY, cursorY], ([f, m, o, c]: any[]) => (f ? m + o : c));
 
   // Dimensions
-  const width = useSpring(16, SPRING_OPTIONS);
-  const height = useSpring(16, SPRING_OPTIONS);
+  const width = useSpring(16, POSITION_SPRING_OPTIONS);
+  const height = useSpring(16, POSITION_SPRING_OPTIONS);
 
   // Hand off between free and snapped modes from wherever the cursor is now.
   const wasFree = useRef(true);
@@ -98,6 +92,7 @@ export const Cursor: React.FC = () => {
     };
     const show = () => setVisible(true);
     const hide = () => setVisible(false);
+
     window.addEventListener('mouseover', track, true);
     window.addEventListener('mousemove', show, true);
     document.documentElement.addEventListener('mouseleave', hide);
@@ -119,6 +114,10 @@ export const Cursor: React.FC = () => {
       snapTarget.current = { x, y };
       animate(cursorX, x, { type: 'spring', ...springOptions });
       animate(cursorY, y, { type: 'spring', ...springOptions });
+    };
+    const setSize = (w: number, h: number) => {
+      width.set(w);
+      height.set(h);
     };
 
     // The hovered element's rect, re-measured when the page scrolls or
@@ -153,28 +152,24 @@ export const Cursor: React.FC = () => {
           scale = 1.1;
         }
 
-        width.set(rect.width * scale);
-        height.set(rect.height * scale);
+        setSize(rect.width * scale, rect.height * scale);
       } else if (isHovered && type === 'text') {
         // I-BEAM (TEXT): snap to the insertion point and line a click would
         // land on, rather than the raw pointer position.
         const snap = element ? snapCaret(element, clientX, clientY) : null;
         if (snap) {
           snapTo(snap.x, snap.y);
-          height.set(Math.max(snap.height, 14));
+          setSize(3, Math.max(snap.height, 14));
         } else {
           snapTo(clientX, clientY);
-          height.set(24);
+          setSize(3, 24);
         }
-        width.set(3);
       } else if (isHovered && type === 'crosshair') {
         // CROSSHAIR (free mode: follows the pointer directly)
-        width.set(32);
-        height.set(32);
+        setSize(32, 32);
       } else {
         // DEFAULT DOT (free mode: follows the pointer directly)
-        width.set(16);
-        height.set(16);
+        setSize(16, 16);
       }
     };
 
@@ -236,6 +231,9 @@ export const Cursor: React.FC = () => {
     }
   };
 
+  // Corner radius morphs with the shape instead of switching instantly.
+  const radius = type === 'text' ? 1.5 : (isHovered && borderRadius ? borderRadius : 20);
+
   return (
     <motion.div
       className="fixed pointer-events-none z-50 flex items-center justify-center overflow-hidden"
@@ -244,18 +242,17 @@ export const Cursor: React.FC = () => {
         y: translateY,
         width,
         height,
-        borderRadius: type === 'text' ? 1.5 : (isHovered && borderRadius ? borderRadius : 20),
       }}
-      initial={{ opacity: 0 }}
+      initial={{ opacity: 0, borderRadius: 20 }}
       animate={{
         opacity: visible ? 1 : 0,
         backgroundColor: getBaseColor(),
+        borderRadius: radius,
       }}
-      transition={{ 
+      transition={{
         duration: 0.15,
-        // Specific transition for shape properties to match the spring feel
-        borderRadius: { type: "spring", stiffness: 300, damping: 30 },
-        backgroundColor: { duration: 0.3, ease: "easeInOut" } // Smoother color transition
+        borderRadius: { type: "spring", ...POSITION_SPRING_OPTIONS },
+        backgroundColor: { duration: 0.3, ease: "easeInOut" },
       }}
     >
       {/* Spotlight Layer for Button (fades in/out) */}
