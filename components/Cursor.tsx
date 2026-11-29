@@ -1,13 +1,22 @@
-import React, { useEffect } from 'react';
-import { motion, useMotionValue, useSpring, useTransform, AnimatePresence, useMotionTemplate } from 'framer-motion';
+import React, { useEffect, useRef } from 'react';
+import { motion, animate, useMotionValue, useSpring, useTransform, AnimatePresence, useMotionTemplate } from 'framer-motion';
 import { usePointer } from './PointerContext';
 import { Plus } from 'lucide-react';
 import { snapCaret } from './textCaret';
 
+// Shape morphs (size changes between dot / button / I-beam).
 const SPRING_OPTIONS = {
   stiffness: 400,
   damping: 28,
   mass: 0.5,
+};
+
+// Position when snapped to a button, and the hand-off back to the real
+// pointer after leaving one: quick, near-critically damped, no overshoot.
+const POSITION_SPRING_OPTIONS = {
+  stiffness: 700,
+  damping: 35,
+  mass: 0.4,
 };
 
 // Text I-beam hops between discrete caret positions; a slightly soft spring
@@ -22,23 +31,82 @@ export const Cursor: React.FC = () => {
   const { hoverState } = usePointer();
   const { isHovered, type, rect, borderRadius, variant, magneticStrength, isPressed, element } = hoverState;
 
-  // Magnetic/Spring target position
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-  
   // Raw mouse position for gradient tracking
   const rawMouseX = useMotionValue(0);
   const rawMouseY = useMotionValue(0);
 
-  // Smooth cursor position
-  const cursorX = useSpring(mouseX, type === 'text' ? TEXT_SPRING_OPTIONS : SPRING_OPTIONS);
-  const cursorY = useSpring(mouseY, type === 'text' ? TEXT_SPRING_OPTIONS : SPRING_OPTIONS);
+  // Position used while snapped to a button or text. Driven with animate()
+  // only while snapped, so it never lags behind in the background and every
+  // snap starts from where the cursor actually is on screen.
+  const cursorX = useMotionValue(0);
+  const cursorY = useMotionValue(0);
+  const snapTarget = useRef<{ x: number; y: number } | null>(null);
+
+  // Free mode (default dot, crosshair): the cursor sits exactly on the pointer,
+  // plus an offset that springs to 0 after leaving a snapped element. This
+  // removes follow lag while keeping the hand-off animated.
+  const isFree = !(isHovered && (type === 'button' || type === 'text'));
+  const free = useMotionValue(1);
+  const freeOffsetX = useMotionValue(0);
+  const freeOffsetY = useMotionValue(0);
+
+  const posX = useTransform([free, rawMouseX, freeOffsetX, cursorX], ([f, m, o, c]: any[]) => (f ? m + o : c));
+  const posY = useTransform([free, rawMouseY, freeOffsetY, cursorY], ([f, m, o, c]: any[]) => (f ? m + o : c));
 
   // Dimensions
   const width = useSpring(16, SPRING_OPTIONS);
   const height = useSpring(16, SPRING_OPTIONS);
 
+  // Hand off between free and snapped modes from wherever the cursor is now.
+  const wasFree = useRef(true);
   useEffect(() => {
+    if (isFree === wasFree.current) return;
+    // Current on-screen position, computed from sources (not the derived
+    // posX/posY, which can be a frame stale).
+    const x = wasFree.current ? rawMouseX.get() + freeOffsetX.get() : cursorX.get();
+    const y = wasFree.current ? rawMouseY.get() + freeOffsetY.get() : cursorY.get();
+    if (isFree) {
+      freeOffsetX.jump(x - rawMouseX.get());
+      freeOffsetY.jump(y - rawMouseY.get());
+      animate(freeOffsetX, 0, { type: 'spring', ...POSITION_SPRING_OPTIONS });
+      animate(freeOffsetY, 0, { type: 'spring', ...POSITION_SPRING_OPTIONS });
+    } else {
+      freeOffsetX.stop();
+      freeOffsetY.stop();
+      cursorX.stop();
+      cursorY.stop();
+      cursorX.jump(x);
+      cursorY.jump(y);
+      snapTarget.current = null;
+    }
+    free.set(isFree ? 1 : 0);
+    wasFree.current = isFree;
+    // Runs before the positioning effect below so the snapped spring starts
+    // from the current on-screen position.
+  }, [isFree, free, freeOffsetX, freeOffsetY, rawMouseX, rawMouseY, cursorX, cursorY]);
+
+  // Track the pointer on mouseover too: it fires before mousemove, and the
+  // snap hand-off must start from the pointer's newest position.
+  useEffect(() => {
+    const track = (e: MouseEvent) => {
+      rawMouseX.set(e.clientX);
+      rawMouseY.set(e.clientY);
+    };
+    window.addEventListener('mouseover', track, true);
+    return () => window.removeEventListener('mouseover', track, true);
+  }, [rawMouseX, rawMouseY]);
+
+  useEffect(() => {
+    const springOptions = type === 'text' ? TEXT_SPRING_OPTIONS : POSITION_SPRING_OPTIONS;
+    // Retarget the snapped position; animate() keeps the current velocity.
+    const snapTo = (x: number, y: number) => {
+      const prev = snapTarget.current;
+      if (prev && prev.x === x && prev.y === y) return;
+      snapTarget.current = { x, y };
+      animate(cursorX, x, { type: 'spring', ...springOptions });
+      animate(cursorY, y, { type: 'spring', ...springOptions });
+    };
+
     // Extract update logic so we can call it both on mouse move AND when state changes (like click)
     const updateCursor = (clientX: number, clientY: number) => {
       if (isHovered && type === 'button') {
@@ -53,8 +121,7 @@ export const Cursor: React.FC = () => {
         const strength = magneticStrength || 10;
         const factor = strength === 0 ? 0 : 1 / strength;
 
-        mouseX.set(centerX + offsetX * factor);
-        mouseY.set(centerY + offsetY * factor);
+        snapTo(centerX + offsetX * factor, centerY + offsetY * factor);
 
         // Apply scale factor
         // If pressed: 0.95 (matches MagneticItem pressed state)
@@ -74,27 +141,19 @@ export const Cursor: React.FC = () => {
         // land on, rather than the raw pointer position.
         const snap = element ? snapCaret(element, clientX, clientY) : null;
         if (snap) {
-          mouseX.set(snap.x);
-          mouseY.set(snap.y);
+          snapTo(snap.x, snap.y);
           height.set(Math.max(snap.height, 14));
         } else {
-          mouseX.set(clientX);
-          mouseY.set(clientY);
+          snapTo(clientX, clientY);
           height.set(24);
         }
         width.set(3);
       } else if (isHovered && type === 'crosshair') {
-        // CROSSHAIR
-        mouseX.set(clientX);
-        mouseY.set(clientY);
-        
+        // CROSSHAIR (free mode: follows the pointer directly)
         width.set(32);
         height.set(32);
       } else {
-        // DEFAULT DOT
-        mouseX.set(clientX);
-        mouseY.set(clientY);
-        
+        // DEFAULT DOT (free mode: follows the pointer directly)
         width.set(16);
         height.set(16);
       }
@@ -113,16 +172,16 @@ export const Cursor: React.FC = () => {
 
     window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, [isHovered, type, rect, mouseX, mouseY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element]);
+  }, [isHovered, type, rect, cursorX, cursorY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element]);
 
   // Adjust positioning to be centered on the coordinate
-  const translateX = useTransform(cursorX, (x) => x - width.get() / 2);
-  const translateY = useTransform(cursorY, (y) => y - height.get() / 2);
+  const translateX = useTransform([posX, width], ([x, w]: any[]) => x - w / 2);
+  const translateY = useTransform([posY, height], ([y, h]: any[]) => y - h / 2);
 
   // --- Dynamic Gradient Highlight Logic ---
   // Use rawMouseX/Y to track the actual mouse pointer relative to the cursor's current position
-  const relativeX = useTransform([rawMouseX, cursorX, width], ([m, c, w]: any[]) => m - (c - w / 2));
-  const relativeY = useTransform([rawMouseY, cursorY, height], ([m, c, h]: any[]) => m - (c - h / 2));
+  const relativeX = useTransform([rawMouseX, posX, width], ([m, c, w]: any[]) => m - (c - w / 2));
+  const relativeY = useTransform([rawMouseY, posY, height], ([m, c, h]: any[]) => m - (c - h / 2));
   
   // Dynamic radius for the spotlight
   // Simplified calculation based on user suggestion: 80% of the largest dimension
