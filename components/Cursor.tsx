@@ -213,6 +213,10 @@ export const Cursor: React.FC = () => {
   const translateX = useTransform([posX, width], ([x, w]: any[]) => x - w / 2);
   const translateY = useTransform([posY, height], ([y, h]: any[]) => y - h / 2);
 
+  // Free-mode pointer (dot / crosshair) uses `difference` blending, so it is
+  // light over dark content and dark over light content, like iPadOS.
+  const adaptive = type === 'default' || type === 'crosshair';
+
   // Determine base background color for smooth transitions
   const getBaseColor = () => {
     switch (type) {
@@ -221,10 +225,10 @@ export const Cursor: React.FC = () => {
       case 'text':
         return "rgba(96, 165, 250, 1)";    // Text blue
       case 'crosshair':
-        return "rgba(255, 255, 255, 0)";   // Transparent
+        return "rgba(150, 150, 150, 0)";   // Transparent
       case 'default':
       default:
-        return pressed ? "rgba(255, 255, 255, 0.35)" : "rgba(255, 255, 255, 0.5)"; // Default dot
+        return pressed ? "rgba(105, 105, 105, 1)" : "rgba(150, 150, 150, 1)"; // Default dot
     }
   };
 
@@ -239,6 +243,7 @@ export const Cursor: React.FC = () => {
         y: translateY,
         width,
         height,
+        mixBlendMode: adaptive ? 'difference' : 'normal',
       }}
       initial={{ opacity: 0, borderRadius: 20 }}
       animate={{
