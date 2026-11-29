@@ -12,6 +12,8 @@ const HOVER_HYSTERESIS = 6;
 // Softer than the cursor's position spring so the growth stays visible on
 // large items such as list rows.
 const GROW_SPRING = { type: 'spring', stiffness: 300, damping: 30, mass: 0.6 } as const;
+// Moving straight from one highlighted item to the next: a quick slide.
+const SLIDE_SPRING = { type: 'spring', stiffness: 1000, damping: 42, mass: 0.35 } as const;
 const PLATTER_ALPHA = 0.1;
 const DOT_ALPHA = 0.45; // white at this alpha on the dark UI ~ the grey cursor dot
 
@@ -65,11 +67,13 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
 
   // Capture where the pointer currently is on screen (its rect, corners and
   // whether it is showing) as the platter's start shape.
-  const captureStartShape = (e: React.MouseEvent) => {
+  // Returns true when starting from another item's highlight (a slide).
+  const captureStartShape = (e: React.MouseEvent): boolean => {
     const item = getLayoutRect();
     const cursor = cursorRef.current;
     const cr = cursor?.getBoundingClientRect();
     let w = 16, h = 16, cx = e.clientX - item.left, cy = e.clientY - item.top, radius = 8, alpha = DOT_ALPHA;
+    let fromHighlight = false;
     if (cursor && cr && cr.width > 0) {
       const style = getComputedStyle(cursor);
       w = cr.width; h = cr.height;
@@ -84,6 +88,7 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
         cx = cr.left + w / 2 - item.left;
         cy = cr.top + h / 2 - item.top;
         alpha = PLATTER_ALPHA;
+        fromHighlight = true;
       }
     }
     w = Math.min(w, item.width);
@@ -96,6 +101,7 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
       radius: Math.min(radius, w / 2, h / 2),
       alpha,
     };
+    return fromHighlight;
   };
 
   // Configuration based on variant
@@ -127,12 +133,12 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
     if (ref.current) {
       if (variant === 'highlight') {
         // The pointer turns into the platter: start from its exact shape, then grow.
-        captureStartShape(e);
+        const slide = captureStartShape(e);
         if (reduceMotion) {
           grow.jump(1);
         } else {
           grow.jump(0);
-          animate(grow, 1, GROW_SPRING);
+          animate(grow, 1, slide ? SLIDE_SPRING : GROW_SPRING);
         }
       }
       // Important: We calculate the rect of the INNER visual element, not the padded wrapper.
