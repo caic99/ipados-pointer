@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useMotionValue, useMotionTemplate } from 'framer-motion';
 import { usePointer } from './PointerContext';
 import { InteractionVariant } from '../types';
 
@@ -25,6 +25,12 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isHoveredLocal, setIsHoveredLocal] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
+
+  // Pointer position inside the item, for the sheen that follows the pointer.
+  const localX = useMotionValue(0);
+  const localY = useMotionValue(0);
+  const highlightSheen = useMotionTemplate`radial-gradient(circle at ${localX}px ${localY}px, rgba(255, 255, 255, 0.16), transparent 70%)`;
+  const liftSheen = useMotionTemplate`radial-gradient(circle at ${localX}px ${localY}px, rgba(255, 255, 255, 0.28), transparent 65%)`;
 
   // Configuration based on variant
   const config = {
@@ -97,6 +103,9 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
     
     const x = clientX - centerX;
     const y = clientY - centerY;
+
+    localX.set(clientX - left);
+    localY.set(clientY - top);
     
     const strength = currentConfig.parallaxStrength;
     
@@ -117,6 +126,8 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
     setIsPressed(false);
     setHoverState(prev => ({ ...prev, isPressed: false }));
   };
+
+  const fade = { duration: 0.15, ease: 'easeOut' } as const;
 
   return (
     <div 
@@ -144,7 +155,41 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
         transition={{ type: "spring", stiffness: 400, damping: 28, mass: 0.5 }}
         style={{ borderRadius }}
       >
+        {variant === 'highlight' && (
+          // Highlight: a platter BEHIND the content (z -1 inside this element's
+          // stacking context), so icons and labels stay crisp on top of it.
+          <motion.div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{ borderRadius, zIndex: -1, backgroundColor: 'rgba(255, 255, 255, 0.1)', backgroundImage: highlightSheen }}
+            initial={false}
+            animate={{ opacity: isHoveredLocal ? 1 : 0 }}
+            transition={fade}
+          />
+        )}
+        {variant === 'lift' && (
+          // Lift: the item itself rises with a soft shadow underneath.
+          <motion.div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{ borderRadius, zIndex: -1, boxShadow: '0 10px 24px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3)' }}
+            initial={false}
+            animate={{ opacity: isHoveredLocal ? 1 : 0 }}
+            transition={fade}
+          />
+        )}
         {children}
+        {variant === 'lift' && (
+          // ...and a specular sheen on top that follows the pointer.
+          <motion.div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{ borderRadius, backgroundImage: liftSheen }}
+            initial={false}
+            animate={{ opacity: isHoveredLocal ? 1 : 0 }}
+            transition={fade}
+          />
+        )}
       </motion.div>
     </div>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, animate, useMotionValue, useSpring, useTransform, AnimatePresence, useMotionTemplate } from 'framer-motion';
+import { motion, animate, useMotionValue, useSpring, useTransform, AnimatePresence } from 'framer-motion';
 import { usePointer } from './PointerContext';
 import { Plus } from 'lucide-react';
 import { snapCaret } from './textCaret';
@@ -204,23 +204,11 @@ export const Cursor: React.FC = () => {
   const translateX = useTransform([posX, width], ([x, w]: any[]) => x - w / 2);
   const translateY = useTransform([posY, height], ([y, h]: any[]) => y - h / 2);
 
-  // --- Dynamic Gradient Highlight Logic ---
-  // Use rawMouseX/Y to track the actual mouse pointer relative to the cursor's current position
-  const relativeX = useTransform([rawMouseX, posX, width], ([m, c, w]: any[]) => m - (c - w / 2));
-  const relativeY = useTransform([rawMouseY, posY, height], ([m, c, h]: any[]) => m - (c - h / 2));
-  
-  // Dynamic radius for the spotlight
-  // Simplified calculation based on user suggestion: 80% of the largest dimension
-  const highlightRadius = useTransform([width, height], ([w, h]: any[]) => Math.max(w, h) * 0.8);
-  
-  // 1. Dynamic highlight (Spotlight) - Rendered FIRST (Top layer)
-  const dynamicHighlight = useMotionTemplate`radial-gradient(${highlightRadius}px circle at ${relativeX}px ${relativeY}px, rgba(255, 255, 255, 0.25), transparent 100%)`;
-  
   // Determine base background color for smooth transitions
   const getBaseColor = () => {
     switch (type) {
       case 'button':
-        return "rgba(255, 255, 255, 0.1)"; // Static part of button
+        return "rgba(255, 255, 255, 0)";   // the button draws its own highlight/lift
       case 'text':
         return "rgba(96, 165, 250, 1)";    // Text blue
       case 'crosshair':
@@ -245,26 +233,17 @@ export const Cursor: React.FC = () => {
       }}
       initial={{ opacity: 0, borderRadius: 20 }}
       animate={{
-        opacity: visible ? 1 : 0,
+        // Over a button the cursor hands off to the button's own highlight/lift.
+        opacity: visible && type !== 'button' ? 1 : 0,
         backgroundColor: getBaseColor(),
         borderRadius: radius,
       }}
       transition={{
         duration: 0.15,
         borderRadius: { type: "spring", ...POSITION_SPRING_OPTIONS },
-        backgroundColor: { duration: 0.3, ease: "easeInOut" },
+        backgroundColor: { duration: 0.2, ease: "easeInOut" },
       }}
     >
-      {/* Spotlight Layer for Button (fades in/out) */}
-      <motion.div 
-        className="absolute inset-0"
-        style={{
-            background: dynamicHighlight, 
-        }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: type === 'button' ? 1 : 0 }}
-        transition={{ duration: 0.3, ease: "easeInOut" }}
-      />
 
       <AnimatePresence mode="wait">
         {type === 'crosshair' && (
