@@ -28,6 +28,7 @@ export const TextCursorItem: React.FC<TextCursorItemProps> = ({
           left: rect.left,
         },
         borderRadius: 0,
+        element: ref.current,
       });
     }
   };

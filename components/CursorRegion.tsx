@@ -29,6 +29,7 @@ export const CursorRegion: React.FC<CursorRegionProps> = ({
           left: rect.left,
         },
         borderRadius: 0,
+        element: ref.current,
       });
     }
   };

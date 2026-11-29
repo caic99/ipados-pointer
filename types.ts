@@ -19,6 +19,7 @@ export interface HoverState {
   variant?: InteractionVariant;
   magneticStrength?: number;
   isPressed?: boolean;
+  element?: HTMLElement | null; // hovered element (used for text caret snapping)
 }
 
 export interface PointerContextType {

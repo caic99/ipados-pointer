@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { motion, useMotionValue, useSpring, useTransform, AnimatePresence, useMotionTemplate } from 'framer-motion';
 import { usePointer } from './PointerContext';
 import { Plus } from 'lucide-react';
+import { snapCaret } from './textCaret';
 
 const SPRING_OPTIONS = {
   stiffness: 400,
@@ -9,15 +10,17 @@ const SPRING_OPTIONS = {
   mass: 0.5,
 };
 
+// Text I-beam hops between discrete caret positions; a slightly soft spring
+// makes each hop glide into place like iPadOS instead of teleporting.
 const TEXT_SPRING_OPTIONS = {
   stiffness: 800,
-  damping: 35,
-  mass: 0.2,
+  damping: 32,
+  mass: 0.3,
 };
 
 export const Cursor: React.FC = () => {
   const { hoverState } = usePointer();
-  const { isHovered, type, rect, borderRadius, variant, magneticStrength, isPressed } = hoverState;
+  const { isHovered, type, rect, borderRadius, variant, magneticStrength, isPressed, element } = hoverState;
 
   // Magnetic/Spring target position
   const mouseX = useMotionValue(0);
@@ -67,12 +70,19 @@ export const Cursor: React.FC = () => {
         width.set(rect.width * scale);
         height.set(rect.height * scale);
       } else if (isHovered && type === 'text') {
-        // I-BEAM (TEXT)
-        mouseX.set(clientX);
-        mouseY.set(clientY);
-        
+        // I-BEAM (TEXT): snap to the insertion point and line a click would
+        // land on, rather than the raw pointer position.
+        const snap = element ? snapCaret(element, clientX, clientY) : null;
+        if (snap) {
+          mouseX.set(snap.x);
+          mouseY.set(snap.y);
+          height.set(Math.max(snap.height, 14));
+        } else {
+          mouseX.set(clientX);
+          mouseY.set(clientY);
+          height.set(24);
+        }
         width.set(3);
-        height.set(24);
       } else if (isHovered && type === 'crosshair') {
         // CROSSHAIR
         mouseX.set(clientX);
@@ -103,7 +113,7 @@ export const Cursor: React.FC = () => {
 
     window.addEventListener('mousemove', handleMouseMove);
     return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, [isHovered, type, rect, mouseX, mouseY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed]);
+  }, [isHovered, type, rect, mouseX, mouseY, width, height, magneticStrength, rawMouseX, rawMouseY, variant, isPressed, element]);
 
   // Adjust positioning to be centered on the coordinate
   const translateX = useTransform(cursorX, (x) => x - width.get() / 2);
