@@ -35,24 +35,32 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
   
   const currentConfig = variant ? config[variant] : config.lift;
 
+  // Layout box of the visual element, ignoring its own lift/parallax transform.
+  // getBoundingClientRect() would include that transform, so re-entering while
+  // the item is still scaled/shifted measured the wrong size and centre.
+  const getLayoutRect = () => {
+    const el = ref.current!;
+    const wrapper = el.offsetParent as HTMLElement | null; // the `relative` wrapper (never transformed)
+    const base = (wrapper ?? el).getBoundingClientRect();
+    return {
+      left: base.left + (wrapper ? el.offsetLeft : 0),
+      top: base.top + (wrapper ? el.offsetTop : 0),
+      width: el.offsetWidth,
+      height: el.offsetHeight,
+    };
+  };
+
   const handleMouseEnter = () => {
     setIsHoveredLocal(true);
     if (ref.current) {
       // Important: We calculate the rect of the INNER visual element, not the padded wrapper.
       // This ensures the cursor snaps to the visible button size.
-      const rect = ref.current.getBoundingClientRect();
-      
       const shouldSnap = variant !== 'hover';
 
       setHoverState({
         isHovered: true,
         type: shouldSnap ? 'button' : 'default',
-        rect: {
-          width: rect.width,
-          height: rect.height,
-          top: rect.top,
-          left: rect.left,
-        },
+        rect: getLayoutRect(),
         borderRadius,
         variant,
         magneticStrength: currentConfig.parallaxStrength,
@@ -81,7 +89,7 @@ export const MagneticItem: React.FC<MagneticItemProps> = ({
     
     const { clientX, clientY } = e;
     // Calculate distance relative to the center of the visual element
-    const { left, top, width, height } = ref.current.getBoundingClientRect();
+    const { left, top, width, height } = getLayoutRect();
     
     const centerX = left + width / 2;
     const centerY = top + height / 2;
